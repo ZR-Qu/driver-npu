@@ -201,6 +201,11 @@
 		#size-cells = <2>;
 		ranges;
 
+		optee_reserved: optee-reserved@30000000 {
+			reg = <0x0 0x30000000 0x0 0x02000000>;
+			no-map;
+		};
+
 		/* Reserve 256MB memory for hdmirx-controller@fdee0000 */
 		cma {
 			compatible = "shared-dma-pool";
