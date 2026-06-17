@@ -291,12 +291,75 @@ struct rknpu_action {
 	__u32 value;
 };
 
+/**
+ * struct rknpu_llm_tz_prepare_session - prepare an LLM-TZ protected session
+ *
+ * @version: UAPI version. Must be RKNPU_LLM_TZ_UAPI_VERSION.
+ * @flags: reserved for future use. Must be zero.
+ * @driver_session_id: kernel-generated session identifier returned to user.
+ * @reserved: reserved for future use. Must be zero.
+ */
+#define RKNPU_LLM_TZ_UAPI_VERSION 1
+#define RKNPU_LLM_TZ_SESSION_ID_SIZE 32
+#define RKNPU_LLM_TZ_SHA256_SIZE 32
+
+struct rknpu_llm_tz_prepare_session {
+	__u32 version;
+	__u32 flags;
+	__u8 driver_session_id[RKNPU_LLM_TZ_SESSION_ID_SIZE];
+	__u32 reserved[8];
+};
+
+/**
+ * struct rknpu_llm_tz_measurement - RKNPU driver integrity measurement
+ *
+ * @version: UAPI version. Must be RKNPU_LLM_TZ_UAPI_VERSION.
+ * @flags: reserved for future use. Must be zero.
+ * @driver_session_id: session identifier returned by PREPARE_SESSION.
+ * @driver_version_code: packed RKNPU driver version code.
+ * @reserved0: reserved for future use. Must be zero.
+ * @text_start: module core executable text start virtual address.
+ * @text_size: module core executable text size in bytes.
+ * @text_sha256: SHA256 over the module core executable text range.
+ * @reserved: reserved for future use. Must be zero.
+ */
+struct rknpu_llm_tz_measurement {
+	__u32 version;
+	__u32 flags;
+	__u8 driver_session_id[RKNPU_LLM_TZ_SESSION_ID_SIZE];
+	__u32 driver_version_code;
+	__u32 reserved0;
+	__u64 text_start;
+	__u64 text_size;
+	__u8 text_sha256[RKNPU_LLM_TZ_SHA256_SIZE];
+	__u32 reserved[8];
+};
+
+/**
+ * struct rknpu_llm_tz_session_control - activate or close an LLM-TZ session
+ *
+ * @version: UAPI version. Must be RKNPU_LLM_TZ_UAPI_VERSION.
+ * @flags: reserved for future use. Must be zero.
+ * @driver_session_id: session identifier returned by PREPARE_SESSION.
+ * @reserved: reserved for future use. Must be zero.
+ */
+struct rknpu_llm_tz_session_control {
+	__u32 version;
+	__u32 flags;
+	__u8 driver_session_id[RKNPU_LLM_TZ_SESSION_ID_SIZE];
+	__u32 reserved[8];
+};
+
 #define RKNPU_ACTION 0x00
 #define RKNPU_SUBMIT 0x01
 #define RKNPU_MEM_CREATE 0x02
 #define RKNPU_MEM_MAP 0x03
 #define RKNPU_MEM_DESTROY 0x04
 #define RKNPU_MEM_SYNC 0x05
+#define RKNPU_LLM_TZ_PREPARE_SESSION 0x06
+#define RKNPU_LLM_TZ_GET_MEASUREMENT 0x07
+#define RKNPU_LLM_TZ_ACTIVATE_SESSION 0x08
+#define RKNPU_LLM_TZ_CLOSE_SESSION 0x09
 
 #define RKNPU_IOC_MAGIC 'r'
 #define RKNPU_IOW(nr, type) _IOW(RKNPU_IOC_MAGIC, nr, type)
@@ -317,6 +380,18 @@ struct rknpu_action {
 	DRM_IOWR(DRM_COMMAND_BASE + RKNPU_MEM_DESTROY, struct rknpu_mem_destroy)
 #define DRM_IOCTL_RKNPU_MEM_SYNC \
 	DRM_IOWR(DRM_COMMAND_BASE + RKNPU_MEM_SYNC, struct rknpu_mem_sync)
+#define DRM_IOCTL_RKNPU_LLM_TZ_PREPARE_SESSION                   \
+	DRM_IOWR(DRM_COMMAND_BASE + RKNPU_LLM_TZ_PREPARE_SESSION, \
+		 struct rknpu_llm_tz_prepare_session)
+#define DRM_IOCTL_RKNPU_LLM_TZ_GET_MEASUREMENT                   \
+	DRM_IOWR(DRM_COMMAND_BASE + RKNPU_LLM_TZ_GET_MEASUREMENT, \
+		 struct rknpu_llm_tz_measurement)
+#define DRM_IOCTL_RKNPU_LLM_TZ_ACTIVATE_SESSION                   \
+	DRM_IOWR(DRM_COMMAND_BASE + RKNPU_LLM_TZ_ACTIVATE_SESSION, \
+		 struct rknpu_llm_tz_session_control)
+#define DRM_IOCTL_RKNPU_LLM_TZ_CLOSE_SESSION                   \
+	DRM_IOWR(DRM_COMMAND_BASE + RKNPU_LLM_TZ_CLOSE_SESSION, \
+		 struct rknpu_llm_tz_session_control)
 
 #define IOCTL_RKNPU_ACTION RKNPU_IOWR(RKNPU_ACTION, struct rknpu_action)
 #define IOCTL_RKNPU_SUBMIT RKNPU_IOWR(RKNPU_SUBMIT, struct rknpu_submit)

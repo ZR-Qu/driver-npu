@@ -44,6 +44,7 @@
 #include "rknpu_gem.h"
 #include "rknpu_devfreq.h"
 #include "rknpu_iommu.h"
+#include "rknpu_llmtz.h"
 
 #ifdef CONFIG_ROCKCHIP_RKNPU_DRM_GEM
 #include <drm/drm_device.h>
@@ -666,6 +667,42 @@ RKNPU_IOCTL(rknpu_gem_map_ioctl);
 RKNPU_IOCTL(rknpu_gem_destroy_ioctl);
 RKNPU_IOCTL(rknpu_gem_sync_ioctl);
 
+static int __rknpu_llmtz_prepare_session_ioctl(struct drm_device *dev,
+					       void *data,
+					       struct drm_file *file_priv)
+{
+	return rknpu_llmtz_prepare_session_ioctl(dev, data, file_priv);
+}
+
+static int __rknpu_llmtz_get_measurement_ioctl(struct drm_device *dev,
+					       void *data,
+					       struct drm_file *file_priv)
+{
+	return rknpu_llmtz_get_measurement_ioctl(dev, data, file_priv);
+}
+
+static int __rknpu_llmtz_activate_session_ioctl(struct drm_device *dev,
+						void *data,
+						struct drm_file *file_priv)
+{
+	return rknpu_llmtz_activate_session_ioctl(dev, data, file_priv);
+}
+
+static int __rknpu_llmtz_close_session_ioctl(struct drm_device *dev,
+					     void *data,
+					     struct drm_file *file_priv)
+{
+	return rknpu_llmtz_close_session_ioctl(dev, data, file_priv);
+}
+
+static void rknpu_llmtz_postclose(struct drm_device *dev,
+				  struct drm_file *file_priv)
+{
+	struct rknpu_device *rknpu_dev = dev_get_drvdata(dev->dev);
+
+	rknpu_llmtz_release_file(rknpu_dev, file_priv);
+}
+
 static const struct drm_ioctl_desc rknpu_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(RKNPU_ACTION, __rknpu_action_ioctl, DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(RKNPU_SUBMIT, __rknpu_submit_ioctl, DRM_RENDER_ALLOW),
@@ -676,6 +713,18 @@ static const struct drm_ioctl_desc rknpu_ioctls[] = {
 	DRM_IOCTL_DEF_DRV(RKNPU_MEM_DESTROY, __rknpu_gem_destroy_ioctl,
 			  DRM_RENDER_ALLOW),
 	DRM_IOCTL_DEF_DRV(RKNPU_MEM_SYNC, __rknpu_gem_sync_ioctl,
+			  DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(RKNPU_LLM_TZ_PREPARE_SESSION,
+			  __rknpu_llmtz_prepare_session_ioctl,
+			  DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(RKNPU_LLM_TZ_GET_MEASUREMENT,
+			  __rknpu_llmtz_get_measurement_ioctl,
+			  DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(RKNPU_LLM_TZ_ACTIVATE_SESSION,
+			  __rknpu_llmtz_activate_session_ioctl,
+			  DRM_RENDER_ALLOW),
+	DRM_IOCTL_DEF_DRV(RKNPU_LLM_TZ_CLOSE_SESSION,
+			  __rknpu_llmtz_close_session_ioctl,
 			  DRM_RENDER_ALLOW),
 };
 
@@ -731,6 +780,7 @@ static struct drm_driver rknpu_drm_driver = {
 #else
 	.gem_prime_mmap = rknpu_gem_prime_mmap,
 #endif
+	.postclose = rknpu_llmtz_postclose,
 	.ioctls = rknpu_ioctls,
 	.num_ioctls = ARRAY_SIZE(rknpu_ioctls),
 	.fops = &rknpu_drm_driver_fops,
@@ -1290,6 +1340,7 @@ static int rknpu_probe(struct platform_device *pdev)
 	rknpu_dev->config = config;
 	rknpu_dev->dev = dev;
 	dev_set_drvdata(dev, rknpu_dev);
+	rknpu_llmtz_init(rknpu_dev);
 
 	rknpu_dev->iommu_en = rknpu_is_iommu_enable(dev);
 	if (rknpu_dev->iommu_en) {

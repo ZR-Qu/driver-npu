@@ -14,9 +14,11 @@
 #include <linux/platform_device.h>
 #include <linux/spinlock.h>
 #include <linux/regulator/consumer.h>
+#include <linux/types.h>
 #include <linux/version.h>
 #include <linux/hrtimer.h>
 #include <linux/miscdevice.h>
+#include <linux/mutex.h>
 
 #include <soc/rockchip/rockchip_opp_select.h>
 #include <soc/rockchip/rockchip_system_monitor.h>
@@ -55,6 +57,22 @@
 
 #define RKNPU_MAX_IOMMU_DOMAIN_NUM 16
 #define RKNPU_CACHE_SG_TABLE_NUM 2
+
+struct drm_file;
+
+enum rknpu_llmtz_session_state {
+	RKNPU_LLMTZ_SESSION_IDLE = 0,
+	RKNPU_LLMTZ_SESSION_PENDING = 1,
+	RKNPU_LLMTZ_SESSION_ACTIVE = 2,
+};
+
+struct rknpu_llmtz_session {
+	struct mutex lock;
+	enum rknpu_llmtz_session_state state;
+	struct drm_file *owner;
+	pid_t owner_tgid;
+	u8 driver_session_id[RKNPU_LLM_TZ_SESSION_ID_SIZE];
+};
 
 struct rknpu_irqs_data {
 	const char *name;
@@ -175,6 +193,7 @@ struct rknpu_device {
 	struct iommu_domain *iommu_domains[RKNPU_MAX_IOMMU_DOMAIN_NUM];
 	struct sg_table *cache_sgt[RKNPU_CACHE_SG_TABLE_NUM];
 	atomic_t iommu_domain_refcount;
+	struct rknpu_llmtz_session llmtz;
 };
 
 struct rknpu_session {

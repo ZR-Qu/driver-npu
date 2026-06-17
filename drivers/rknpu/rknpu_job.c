@@ -17,6 +17,7 @@
 #include "rknpu_mem.h"
 #include "rknpu_iommu.h"
 #include "rknpu_job.h"
+#include "rknpu_llmtz.h"
 
 #define _REG_READ(base, offset) readl(base + (offset))
 #define _REG_WRITE(base, value, offset) writel(value, base + (offset))
@@ -851,7 +852,12 @@ int rknpu_submit_ioctl(struct drm_device *dev, void *data,
 {
 	struct rknpu_device *rknpu_dev = dev_get_drvdata(dev->dev);
 	struct rknpu_submit *args = data;
+	int ret;
 
+	rknpu_llmtz_log_submit_probe(rknpu_dev, file_priv);
+	ret = rknpu_llmtz_check_submit(rknpu_dev);
+	if (ret)
+		return ret;
 	return rknpu_submit(rknpu_dev, args);
 }
 #endif
