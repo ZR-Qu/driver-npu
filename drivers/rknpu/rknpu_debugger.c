@@ -23,6 +23,7 @@
 #include "rknpu_mm.h"
 #include "rknpu_reset.h"
 #include "rknpu_debugger.h"
+#include "rknpu_capture.h"
 
 #define RKNPU_DEBUGGER_ROOT_NAME "rknpu"
 
@@ -585,6 +586,7 @@ int rknpu_debugger_init(struct rknpu_device *rknpu_dev)
 	INIT_LIST_HEAD(&rknpu_dev->debugger.debugfs_entry_list);
 	rknpu_debugfs_init(&rknpu_dev->debugger);
 #endif
+	rknpu_capture_init(rknpu_dev);
 #ifdef CONFIG_ROCKCHIP_RKNPU_PROC_FS
 	mutex_init(&rknpu_dev->debugger.procfs_lock);
 	INIT_LIST_HEAD(&rknpu_dev->debugger.procfs_entry_list);
@@ -595,6 +597,7 @@ int rknpu_debugger_init(struct rknpu_device *rknpu_dev)
 
 int rknpu_debugger_remove(struct rknpu_device *rknpu_dev)
 {
+	rknpu_capture_remove(rknpu_dev);
 #ifdef CONFIG_ROCKCHIP_RKNPU_DEBUG_FS
 	rknpu_debugfs_remove(&rknpu_dev->debugger);
 #endif

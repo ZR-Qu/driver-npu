@@ -18,12 +18,23 @@
 #include "rknpu_iommu.h"
 #include "rknpu_job.h"
 #include "rknpu_llmtz.h"
+#include "rknpu_capture.h"
 
 #define _REG_READ(base, offset) readl(base + (offset))
 #define _REG_WRITE(base, value, offset) writel(value, base + (offset))
 
 #define REG_READ(offset) _REG_READ(rknpu_core_base, offset)
 #define REG_WRITE(value, offset) _REG_WRITE(rknpu_core_base, value, offset)
+
+static bool rknpu_irq_diag;
+module_param_named(irq_diag, rknpu_irq_diag, bool, 0644);
+MODULE_PARM_DESC(irq_diag,
+		 "log one successful IRQ status snapshot, then disable itself");
+
+static bool rknpu_submit_diag;
+module_param_named(submit_diag, rknpu_submit_diag, bool, 0644);
+MODULE_PARM_DESC(submit_diag,
+		 "log one submit register snapshot, then disable itself");
 
 static int rknpu_wait_core_index(int core_mask)
 {
@@ -342,6 +353,18 @@ static inline int rknpu_job_subcore_commit_pc(struct rknpu_job *job,
 	first_task = &task_base[task_start];
 	last_task = &task_base[task_end];
 
+	if (READ_ONCE(rknpu_submit_diag))
+		LOG_INFO(
+			"submit-diag before: core=%d status=%#x raw=%#x task=%#x data=%#x amount=%#x control=%#x mask=%#x cna=%#x coreptr=%#x enable=%#x\n",
+			core_index, REG_READ(RKNPU_OFFSET_INT_STATUS),
+			REG_READ(RKNPU_OFFSET_INT_RAW_STATUS),
+			REG_READ(rknpu_dev->config->pc_task_status_offset),
+			REG_READ(RKNPU_OFFSET_PC_DATA_ADDR),
+			REG_READ(RKNPU_OFFSET_PC_DATA_AMOUNT),
+			REG_READ(RKNPU_OFFSET_PC_TASK_CONTROL),
+			REG_READ(RKNPU_OFFSET_INT_MASK), REG_READ(0x1004),
+			REG_READ(0x3004), REG_READ(RKNPU_OFFSET_ENABLE_MASK));
+
 	if (rknpu_dev->config->pc_dma_ctrl) {
 		spin_lock_irqsave(&rknpu_dev->irq_lock, flags);
 		REG_WRITE(first_task->regcmd_addr, RKNPU_OFFSET_PC_DATA_ADDR);
@@ -371,6 +394,19 @@ static inline int rknpu_job_subcore_commit_pc(struct rknpu_job *job,
 
 	REG_WRITE(0x1, RKNPU_OFFSET_PC_OP_EN);
 	REG_WRITE(0x0, RKNPU_OFFSET_PC_OP_EN);
+	if (READ_ONCE(rknpu_submit_diag)) {
+		LOG_INFO(
+			"submit-diag after: core=%d status=%#x raw=%#x task=%#x data=%#x amount=%#x control=%#x mask=%#x cna=%#x coreptr=%#x enable=%#x\n",
+			core_index, REG_READ(RKNPU_OFFSET_INT_STATUS),
+			REG_READ(RKNPU_OFFSET_INT_RAW_STATUS),
+			REG_READ(rknpu_dev->config->pc_task_status_offset),
+			REG_READ(RKNPU_OFFSET_PC_DATA_ADDR),
+			REG_READ(RKNPU_OFFSET_PC_DATA_AMOUNT),
+			REG_READ(RKNPU_OFFSET_PC_TASK_CONTROL),
+			REG_READ(RKNPU_OFFSET_INT_MASK), REG_READ(0x1004),
+			REG_READ(0x3004), REG_READ(RKNPU_OFFSET_ENABLE_MASK));
+		WRITE_ONCE(rknpu_submit_diag, false);
+	}
 
 	return 0;
 }
@@ -661,6 +697,18 @@ static inline irqreturn_t rknpu_irq_handler(int irq, void *data, int core_index)
 	spin_unlock_irqrestore(&rknpu_dev->irq_lock, flags);
 
 	status = REG_READ(RKNPU_OFFSET_INT_STATUS);
+	if (READ_ONCE(rknpu_irq_diag)) {
+		LOG_INFO(
+			"irq-diag: core=%d status=%#x raw=%#x task=%#x data=%#x amount=%#x control=%#x cna=%#x coreptr=%#x dpu=%#x late=%#x last=%#x enable=%#x\n",
+			core_index, status, REG_READ(RKNPU_OFFSET_INT_RAW_STATUS),
+			REG_READ(rknpu_dev->config->pc_task_status_offset),
+			REG_READ(RKNPU_OFFSET_PC_DATA_ADDR),
+			REG_READ(RKNPU_OFFSET_PC_DATA_AMOUNT),
+			REG_READ(RKNPU_OFFSET_PC_TASK_CONTROL), REG_READ(0x1004),
+			REG_READ(0x3004), REG_READ(0x4004), REG_READ(0x40c0),
+			REG_READ(0x412c), REG_READ(RKNPU_OFFSET_ENABLE_MASK));
+		WRITE_ONCE(rknpu_irq_diag, false);
+	}
 
 	job->int_status[core_index] = status;
 
@@ -858,6 +906,7 @@ int rknpu_submit_ioctl(struct drm_device *dev, void *data,
 	ret = rknpu_llmtz_check_submit(rknpu_dev);
 	if (ret)
 		return ret;
+	rknpu_capture_task(rknpu_dev, file_priv, args);
 	return rknpu_submit(rknpu_dev, args);
 }
 #endif

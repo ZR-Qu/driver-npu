@@ -9,6 +9,7 @@ rknpu-y += rknpu_drv.o
 rknpu-y += rknpu_reset.o
 rknpu-y += rknpu_job.o
 rknpu-y += rknpu_llmtz.o
+rknpu-y += rknpu_capture.o
 rknpu-y += rknpu_debugger.o
 rknpu-y += rknpu_iommu.o
 rknpu-$(CONFIG_PM_DEVFREQ) += rknpu_devfreq.o

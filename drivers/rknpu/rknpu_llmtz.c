@@ -74,6 +74,18 @@ static void rknpu_llmtz_reset_locked(struct rknpu_device *rknpu_dev)
 	rknpu_dev->llmtz.state = RKNPU_LLMTZ_SESSION_IDLE;
 	rknpu_dev->llmtz.owner = NULL;
 	rknpu_dev->llmtz.owner_tgid = 0;
+	rknpu_dev->llmtz.power_held = false;
+	memset(rknpu_dev->llmtz.driver_session_id, 0,
+	       sizeof(rknpu_dev->llmtz.driver_session_id));
+}
+
+static void rknpu_llmtz_lock_locked(struct rknpu_device *rknpu_dev)
+{
+	rknpu_dev->llmtz.state = RKNPU_LLMTZ_SESSION_LOCKED;
+	rknpu_dev->llmtz.owner = NULL;
+	rknpu_dev->llmtz.owner_tgid = 0;
+	/* Keep the runtime-PM reference until the next boot. */
+	rknpu_dev->llmtz.power_held = true;
 	memset(rknpu_dev->llmtz.driver_session_id, 0,
 	       sizeof(rknpu_dev->llmtz.driver_session_id));
 }
@@ -98,11 +110,23 @@ void rknpu_llmtz_init(struct rknpu_device *rknpu_dev)
 void rknpu_llmtz_release_file(struct rknpu_device *rknpu_dev,
 			      struct drm_file *file_priv)
 {
+	bool power_held = false;
+
 	mutex_lock(&rknpu_dev->llmtz.lock);
 	if (rknpu_dev->llmtz.owner == file_priv) {
-		rknpu_llmtz_reset_locked(rknpu_dev);
+		if (rknpu_dev->llmtz.state == RKNPU_LLMTZ_SESSION_ACTIVE) {
+			LOG_DEV_WARN(rknpu_dev->dev,
+				     "llm-tz owner released while active; locking until reboot\n");
+			rknpu_llmtz_lock_locked(rknpu_dev);
+		} else {
+			power_held = rknpu_dev->llmtz.power_held;
+			rknpu_llmtz_reset_locked(rknpu_dev);
+		}
 	}
 	mutex_unlock(&rknpu_dev->llmtz.lock);
+
+	if (power_held)
+		rknpu_power_put(rknpu_dev);
 }
 
 void rknpu_llmtz_log_submit_probe(struct rknpu_device *rknpu_dev,
@@ -135,9 +159,12 @@ int rknpu_llmtz_check_submit(struct rknpu_device *rknpu_dev)
 	owner_tgid = rknpu_dev->llmtz.owner_tgid;
 	mutex_unlock(&rknpu_dev->llmtz.lock);
 
-	if (state != RKNPU_LLMTZ_SESSION_ACTIVE)
+	if (state == RKNPU_LLMTZ_SESSION_IDLE)
 		return 0;
-	if (current->tgid == owner_tgid)
+	if (state == RKNPU_LLMTZ_SESSION_LOCKED)
+		return -EIO;
+	if (state == RKNPU_LLMTZ_SESSION_ACTIVE &&
+	    current->tgid == owner_tgid)
 		return 0;
 
 	LOG_DEV_WARN(rknpu_dev->dev,
@@ -217,6 +244,13 @@ int rknpu_llmtz_activate_session_ioctl(struct drm_device *dev, void *data,
 		goto out_unlock;
 	}
 
+	ret = rknpu_power_get(rknpu_dev);
+	if (ret < 0) {
+		rknpu_power_put(rknpu_dev);
+		goto out_unlock;
+	}
+
+	rknpu_dev->llmtz.power_held = true;
 	rknpu_dev->llmtz.state = RKNPU_LLMTZ_SESSION_ACTIVE;
 	ret = 0;
 
@@ -230,6 +264,7 @@ int rknpu_llmtz_close_session_ioctl(struct drm_device *dev, void *data,
 {
 	struct rknpu_llm_tz_session_control *args = data;
 	struct rknpu_device *rknpu_dev = dev_get_drvdata(dev->dev);
+	bool power_held = false;
 	int ret;
 
 	if (!file_priv)
@@ -253,11 +288,14 @@ int rknpu_llmtz_close_session_ioctl(struct drm_device *dev, void *data,
 		goto out_unlock;
 	}
 
+	power_held = rknpu_dev->llmtz.power_held;
 	rknpu_llmtz_reset_locked(rknpu_dev);
 	ret = 0;
 
 out_unlock:
 	mutex_unlock(&rknpu_dev->llmtz.lock);
+	if (power_held)
+		rknpu_power_put(rknpu_dev);
 	return ret;
 }
 

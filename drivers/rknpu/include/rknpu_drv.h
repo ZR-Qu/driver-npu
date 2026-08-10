@@ -27,6 +27,7 @@
 #include "rknpu_job.h"
 #include "rknpu_fence.h"
 #include "rknpu_debugger.h"
+#include "rknpu_capture.h"
 #include "rknpu_mm.h"
 
 #define DRIVER_NAME "rknpu"
@@ -64,6 +65,7 @@ enum rknpu_llmtz_session_state {
 	RKNPU_LLMTZ_SESSION_IDLE = 0,
 	RKNPU_LLMTZ_SESSION_PENDING = 1,
 	RKNPU_LLMTZ_SESSION_ACTIVE = 2,
+	RKNPU_LLMTZ_SESSION_LOCKED = 3,
 };
 
 struct rknpu_llmtz_session {
@@ -71,6 +73,7 @@ struct rknpu_llmtz_session {
 	enum rknpu_llmtz_session_state state;
 	struct drm_file *owner;
 	pid_t owner_tgid;
+	bool power_held;
 	u8 driver_session_id[RKNPU_LLM_TZ_SESSION_ID_SIZE];
 };
 
@@ -194,6 +197,7 @@ struct rknpu_device {
 	struct sg_table *cache_sgt[RKNPU_CACHE_SG_TABLE_NUM];
 	atomic_t iommu_domain_refcount;
 	struct rknpu_llmtz_session llmtz;
+	struct rknpu_capture capture;
 };
 
 struct rknpu_session {
