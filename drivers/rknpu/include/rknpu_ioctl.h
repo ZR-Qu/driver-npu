@@ -300,6 +300,7 @@ struct rknpu_action {
  * @reserved: reserved for future use. Must be zero.
  */
 #define RKNPU_LLM_TZ_UAPI_VERSION 1
+#define RKNPU_LLM_TZ_CLOSE_FATAL 1
 #define RKNPU_LLM_TZ_SESSION_ID_SIZE 32
 #define RKNPU_LLM_TZ_SHA256_SIZE 32
 
@@ -339,7 +340,7 @@ struct rknpu_llm_tz_measurement {
  * struct rknpu_llm_tz_session_control - activate or close an LLM-TZ session
  *
  * @version: UAPI version. Must be RKNPU_LLM_TZ_UAPI_VERSION.
- * @flags: reserved for future use. Must be zero.
+ * @flags: RKNPU_LLM_TZ_CLOSE_FATAL on CLOSE_SESSION if TNB is locked.
  * @driver_session_id: session identifier returned by PREPARE_SESSION.
  * @reserved: reserved for future use. Must be zero.
  */

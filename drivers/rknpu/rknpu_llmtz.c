@@ -91,11 +91,12 @@ static void rknpu_llmtz_lock_locked(struct rknpu_device *rknpu_dev)
 }
 
 static int rknpu_llmtz_validate_control(
-	struct rknpu_llm_tz_session_control *args)
+	struct rknpu_llm_tz_session_control *args, u32 allowed_flags)
 {
 	if (!args)
 		return -EINVAL;
-	if (args->version != RKNPU_LLM_TZ_UAPI_VERSION || args->flags)
+	if (args->version != RKNPU_LLM_TZ_UAPI_VERSION ||
+	    (args->flags & ~allowed_flags))
 		return -EINVAL;
 	return rknpu_llmtz_check_reserved(args->reserved,
 					  ARRAY_SIZE(args->reserved));
@@ -221,7 +222,7 @@ int rknpu_llmtz_activate_session_ioctl(struct drm_device *dev, void *data,
 
 	if (!file_priv)
 		return -EINVAL;
-	ret = rknpu_llmtz_validate_control(args);
+	ret = rknpu_llmtz_validate_control(args, 0);
 	if (ret)
 		return ret;
 
@@ -269,7 +270,8 @@ int rknpu_llmtz_close_session_ioctl(struct drm_device *dev, void *data,
 
 	if (!file_priv)
 		return -EINVAL;
-	ret = rknpu_llmtz_validate_control(args);
+	ret = rknpu_llmtz_validate_control(args,
+					  RKNPU_LLM_TZ_CLOSE_FATAL);
 	if (ret)
 		return ret;
 
@@ -287,9 +289,18 @@ int rknpu_llmtz_close_session_ioctl(struct drm_device *dev, void *data,
 		ret = -EINVAL;
 		goto out_unlock;
 	}
+	if ((args->flags & RKNPU_LLM_TZ_CLOSE_FATAL) &&
+	    rknpu_dev->llmtz.state != RKNPU_LLMTZ_SESSION_ACTIVE) {
+		ret = -EINVAL;
+		goto out_unlock;
+	}
 
-	power_held = rknpu_dev->llmtz.power_held;
-	rknpu_llmtz_reset_locked(rknpu_dev);
+	if (args->flags & RKNPU_LLM_TZ_CLOSE_FATAL)
+		rknpu_llmtz_lock_locked(rknpu_dev);
+	else {
+		power_held = rknpu_dev->llmtz.power_held;
+		rknpu_llmtz_reset_locked(rknpu_dev);
+	}
 	ret = 0;
 
 out_unlock:

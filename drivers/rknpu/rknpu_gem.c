@@ -1181,6 +1181,9 @@ void rknpu_gem_free_object(struct drm_gem_object *obj)
 {
 	struct rknpu_device *rknpu_dev = obj->dev->dev_private;
 
+	/* The TNB may still own the IOMMU after a fatal NPU error. */
+	if (READ_ONCE(rknpu_dev->llmtz.state) == RKNPU_LLMTZ_SESSION_LOCKED)
+		return;
 	rknpu_power_get(rknpu_dev);
 	rknpu_gem_object_destroy(to_rknpu_obj(obj));
 	rknpu_power_put_delay(rknpu_dev);

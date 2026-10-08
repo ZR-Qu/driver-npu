@@ -519,6 +519,8 @@ static void rknpu_job_done(struct rknpu_job *job, int ret, int core_index)
 	subcore_data->timer.busy_time += ktime_sub(now, job->hw_recoder_time);
 	spin_unlock_irqrestore(&rknpu_dev->irq_lock, flags);
 
+	rknpu_job_next(rknpu_dev, core_index);
+
 	if (atomic_dec_and_test(&job->interrupt_count)) {
 		int use_core_num = job->use_core_num;
 
@@ -538,8 +540,6 @@ static void rknpu_job_done(struct rknpu_job *job, int ret, int core_index)
 		else
 			wake_up(&subcore_data->job_done_wq);
 	}
-
-	rknpu_job_next(rknpu_dev, core_index);
 }
 
 static int rknpu_schedule_core_index(struct rknpu_device *rknpu_dev)
@@ -681,14 +681,24 @@ static inline irqreturn_t rknpu_irq_handler(int irq, void *data, int core_index)
 	struct rknpu_subcore_data *subcore_data = NULL;
 	struct rknpu_job *job = NULL;
 	uint32_t status = 0;
+	uint32_t raw = 0;
 	unsigned long flags;
 
 	subcore_data = &rknpu_dev->subcore_datas[core_index];
+	/* The IOMMU shares this IRQ; leave unrelated interrupts untouched. */
+	raw = REG_READ(RKNPU_OFFSET_INT_RAW_STATUS);
+	if (!(raw & RKNPU_INT_CLEAR))
+		return IRQ_NONE;
 
 	spin_lock_irqsave(&rknpu_dev->irq_lock, flags);
 	job = subcore_data->job;
 	if (!job) {
 		spin_unlock_irqrestore(&rknpu_dev->irq_lock, flags);
+		if (READ_ONCE(rknpu_dev->llmtz.state) ==
+		    RKNPU_LLMTZ_SESSION_ACTIVE)
+			LOG_DEV_INFO(rknpu_dev->dev,
+				     "llm-tz unowned npu irq: core=%d raw=%#x\n",
+				     core_index, raw);
 		REG_WRITE(RKNPU_INT_CLEAR, RKNPU_OFFSET_INT_CLEAR);
 		rknpu_job_next(rknpu_dev, core_index);
 		return IRQ_HANDLED;

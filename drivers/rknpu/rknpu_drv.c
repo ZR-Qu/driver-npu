@@ -654,6 +654,9 @@ static int rknpu_action_ioctl(struct drm_device *dev, void *data,
 	{                                                                   \
 		struct rknpu_device *rknpu_dev = dev_get_drvdata(dev->dev); \
 		int ret = -EINVAL;                                          \
+		if (READ_ONCE(rknpu_dev->llmtz.state) ==                     \
+		    RKNPU_LLMTZ_SESSION_LOCKED)                              \
+			return -EIO;                                        \
 		rknpu_power_get(rknpu_dev);                                 \
 		ret = func(dev, data, file_priv);                           \
 		rknpu_power_put_delay(rknpu_dev);                           \

@@ -519,6 +519,9 @@ int rknpu_iommu_domain_get_and_switch(struct rknpu_device *rknpu_dev,
 	unsigned long start = jiffies;
 	int ret = -EINVAL;
 
+	if (READ_ONCE(rknpu_dev->llmtz.state) == RKNPU_LLMTZ_SESSION_LOCKED)
+		return -EIO;
+
 	while (true) {
 		mutex_lock(&rknpu_dev->domain_lock);
 
